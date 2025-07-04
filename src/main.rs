@@ -58,11 +58,9 @@ async fn main() -> std::io::Result<()> {
                     
                     // Authentication endpoints
                     .route("/login", web::post().to(login))
-                    .route("/register", web::post().to(register))
                     
                     // Utility endpoints
                     .route("/users", web::get().to(get_users))
-                    .route("/health", web::get().to(health_check))
             )
             .service(
                 web::scope("")

@@ -229,54 +229,6 @@ pub async fn login(
     }
 }
 
-// POST /register - User registration
-pub async fn register(
-    state: web::Data<AppState>,
-    register_req: web::Json<RegisterRequest>,
-) -> Result<HttpResponse, AppError> {
-    // Validate input
-    if register_req.username.trim().is_empty() {
-        return Err(AppError::Validation("Username cannot be empty".to_string()));
-    }
-    if register_req.username.len() < 3 {
-        return Err(AppError::Validation("Username must be at least 3 characters long".to_string()));
-    }
-    if register_req.password.len() < 6 {
-        return Err(AppError::Validation("Password must be at least 6 characters long".to_string()));
-    }
-    
-    // Check username format (alphanumeric + underscore/dot/dash)
-    if !register_req.username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-') {
-        return Err(AppError::Validation("Username can only contain letters, numbers, underscore, dot, or dash".to_string()));
-    }
-    
-    // Hash the password
-    let password_hash = state.auth_service.hash_new_password(&register_req.password);
-    
-    // Create the user
-    match state.db.create_user(&register_req, &password_hash).await {
-        Ok(user) => {
-            // Create a session for the new user
-            let _token = state.session_manager.create_session(&user);
-            
-            Ok(HttpResponse::Created().json(RegisterResponse {
-                status: "success".to_string(),
-                user_id: Some(user.user_id),
-                username: Some(user.username),
-                message: Some("User registered successfully".to_string()),
-            }))
-        }
-        Err(e) => {
-            Ok(HttpResponse::BadRequest().json(RegisterResponse {
-                status: "failure".to_string(),
-                user_id: None,
-                username: None,
-                message: Some(e.to_string()),
-            }))
-        }
-    }
-}
-
 // HTML endpoints for bug assignment
 
 // GET /bugs/assign - Show bug assignment form
@@ -339,12 +291,4 @@ pub async fn get_users(
     })).collect();
     
     Ok(HttpResponse::Ok().json(ApiResponse::success(safe_users)))
-}
-
-// Health check endpoint
-pub async fn health_check() -> Result<HttpResponse, AppError> {
-    Ok(HttpResponse::Ok().json(serde_json::json!({
-        "status": "healthy",
-        "timestamp": chrono::Utc::now().to_rfc3339()
-    })))
 }

@@ -18,9 +18,6 @@ pub enum AppError {
     #[error("Resource not found: {0}")]
     NotFound(String),
     
-    #[error("Conflict: {0}")]
-    Conflict(String),
-    
     #[error("Internal server error: {0}")]
     Internal(String),
 }
@@ -33,7 +30,6 @@ impl ResponseError for AppError {
             AppError::Authentication(_) => actix_web::http::StatusCode::UNAUTHORIZED,
             AppError::Authorization(_) => actix_web::http::StatusCode::FORBIDDEN,
             AppError::NotFound(_) => actix_web::http::StatusCode::NOT_FOUND,
-            AppError::Conflict(_) => actix_web::http::StatusCode::CONFLICT,
             AppError::Internal(_) => actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

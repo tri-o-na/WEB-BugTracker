@@ -63,25 +63,10 @@ pub struct LoginRequest {
     pub password: String,
 }
 
-#[derive(Deserialize)]
-pub struct RegisterRequest {
-    pub username: String,
-    pub password: String,
-    pub role: Option<String>, // Optional, defaults to "user"
-}
-
 #[derive(Serialize)]
 pub struct LoginResponse {
     pub status: String,
     pub token: Option<String>,
-    pub message: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct RegisterResponse {
-    pub status: String,
-    pub user_id: Option<i64>,
-    pub username: Option<String>,
     pub message: Option<String>,
 }
 

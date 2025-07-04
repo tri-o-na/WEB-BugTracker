@@ -34,10 +34,6 @@ impl AuthService {
     pub fn authenticate(&self, _username: &str, password: &str, stored_hash: &str) -> bool {
         verify_password(password, stored_hash)
     }
-
-    pub fn hash_new_password(&self, password: &str) -> String {
-        hash_password(password)
-    }
 }
 
 // Simple role-based authorization

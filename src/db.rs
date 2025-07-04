@@ -232,43 +232,6 @@ impl Database {
     }
 
     // User operations
-    pub async fn create_user(&self, register_req: &RegisterRequest, password_hash: &str) -> AppResult<User> {
-        // Check if username already exists
-        let existing_user = sqlx::query("SELECT username FROM users WHERE username = ?1")
-            .bind(&register_req.username)
-            .fetch_optional(&self.pool)
-            .await?;
-
-        if existing_user.is_some() {
-            return Err(AppError::Conflict(format!("Username '{}' already exists", register_req.username)));
-        }
-
-        // Set default role if not provided
-        let role = register_req.role.as_deref().unwrap_or("user");
-        
-        // Validate role
-        if !["admin", "developer", "tester", "user"].contains(&role) {
-            return Err(AppError::Validation("Invalid role. Must be one of: admin, developer, tester, user".to_string()));
-        }
-
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        
-        let result = sqlx::query(
-            "INSERT INTO users (username, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING user_id"
-        )
-        .bind(&register_req.username)
-        .bind(password_hash)
-        .bind(role)
-        .bind(&now)
-        .fetch_one(&self.pool)
-        .await?;
-
-        let user_id: i64 = result.get(0);
-        
-        // Return the created user
-        self.get_user_by_id(user_id).await
-    }
-
     pub async fn get_user_by_username(&self, username: &str) -> AppResult<User> {
         let user = sqlx::query_as::<_, User>(
             "SELECT user_id, username, password_hash, role, created_at FROM users WHERE username = ?1"
@@ -277,18 +240,6 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("User {} not found", username)))?;
-
-        Ok(user)
-    }
-
-    pub async fn get_user_by_id(&self, user_id: i64) -> AppResult<User> {
-        let user = sqlx::query_as::<_, User>(
-            "SELECT user_id, username, password_hash, role, created_at FROM users WHERE user_id = ?1"
-        )
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or_else(|| AppError::NotFound(format!("User with id {} not found", user_id)))?;
 
         Ok(user)
     }
