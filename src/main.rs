@@ -73,7 +73,8 @@ async fn main() -> std::io::Result<()> {
                     .route("/bugs", web::get().to(show_bugs_page))
                     .route("/projects", web::get().to(show_projects_page))
                     .route("/users", web::get().to(show_users_page))
-                    
+                    .route("/register", web::get().to(show_register_page))
+                    .route("/bug/new", web::get().to(create_bug))
                     // Root redirect - always go to login
                     .route("/", web::get().to(|| async {
                         actix_web::HttpResponse::Found()

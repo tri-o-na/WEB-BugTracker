@@ -393,6 +393,11 @@
                         <i></i> Users
                     </a>
                 </div>
+                <div class="nav-item">
+                    <a href="/register" class="nav-link">
+                        <i></i> Register User
+                    </a>
+                </div>
             </nav>
             
             <button class="logout-btn" onclick="logout()">
@@ -467,6 +472,93 @@
         </div>
     </div>
 
+    <!-- Add Project Modal -->
+    <div id="addProjectModal" class="modal" style="display:none;">
+      <div class="modal-content">
+        <span class="close" id="closeModal">&times;</span>
+        <h2>Add New Project</h2>
+        <form id="addProjectForm">
+          <div class="form-group">
+            <label for="projectName">Project Name</label>
+            <input type="text" id="projectName" name="name" required>
+          </div>
+          <div class="form-group">
+            <label for="projectDescription">Description</label>
+            <textarea id="projectDescription" name="description" rows="3"></textarea>
+          </div>
+          <button type="submit" class="submit-btn">Create Project</button>
+        </form>
+        <div id="formError" style="color:red; margin-top:10px; display:none;"></div>
+      </div>
+    </div>
+
+    <style>
+      .modal {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        z-index: 3000;
+        left: 0;
+        top: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(44, 62, 80, 0.5);
+      }
+      .modal-content {
+        background: #fff;
+        padding: 40px 30px 30px 30px;
+        border-radius: 16px;
+        box-shadow: 0 8px 40px rgba(44, 62, 80, 0.2);
+        min-width: 340px;
+        max-width: 95vw;
+        position: relative;
+      }
+      .close {
+        position: absolute;
+        top: 18px;
+        right: 22px;
+        font-size: 28px;
+        color: #888;
+        cursor: pointer;
+      }
+      .close:hover {
+        color: #e74c3c;
+      }
+      .form-group {
+        margin-bottom: 18px;
+      }
+      .form-group label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 6px;
+        color: #2c3e50;
+      }
+      .form-group input, .form-group textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #dbeafe;
+        border-radius: 8px;
+        font-size: 15px;
+        background: #f8fafc;
+        color: #2c3e50;
+      }
+      .submit-btn {
+        background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 12px 28px;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .submit-btn:hover {
+        background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+      }
+    </style>
+
     <script>
         async function logout() {
             try {
@@ -488,10 +580,9 @@
         }
 
         function showCreateForm() {
-            const projectName = prompt('Enter project name:');
-            if (projectName && projectName.trim()) {
-                createProject(projectName.trim());
-            }
+            document.getElementById('addProjectModal').style.display = 'flex';
+            document.getElementById('formError').style.display = 'none';
+            document.getElementById('addProjectForm').reset();
         }
 
         async function createProject(name) {
@@ -521,6 +612,55 @@
                 alert('Error creating project. Please try again.');
             }
         }
+
+      // Modal logic
+      const addProjectModal = document.getElementById('addProjectModal');
+      const closeModal = document.getElementById('closeModal');
+      const addProjectForm = document.getElementById('addProjectForm');
+      const formError = document.getElementById('formError');
+
+      closeModal.onclick = function() {
+        addProjectModal.style.display = 'none';
+      };
+      window.onclick = function(event) {
+        if (event.target === addProjectModal) {
+          addProjectModal.style.display = 'none';
+        }
+      };
+
+      addProjectForm.onsubmit = async function(e) {
+        e.preventDefault();
+        formError.style.display = 'none';
+        const name = document.getElementById('projectName').value.trim();
+        const description = document.getElementById('projectDescription').value.trim();
+        if (!name) {
+          formError.textContent = 'Project name is required.';
+          formError.style.display = 'block';
+          return;
+        }
+        try {
+          const token = localStorage.getItem('authToken');
+          const response = await fetch('/api/projects', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': token ? `Bearer ${token}` : ''
+            },
+            body: JSON.stringify({ name, description })
+          });
+          if (response.ok) {
+            addProjectModal.style.display = 'none';
+            window.location.reload();
+          } else {
+            const data = await response.json();
+            formError.textContent = data.error || 'Failed to create project.';
+            formError.style.display = 'block';
+          }
+        } catch (err) {
+          formError.textContent = 'Network error. Please try again.';
+          formError.style.display = 'block';
+        }
+      };
     </script>
 </body>
 </html> 

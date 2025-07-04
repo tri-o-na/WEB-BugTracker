@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add New Bug - Bug Tracker</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .bug-form-container {
+            background: white;
+            padding: 40px 32px 32px 32px;
+            border-radius: 16px;
+            box-shadow: 0 8px 40px rgba(44, 62, 80, 0.15);
+            min-width: 340px;
+            max-width: 95vw;
+        }
+        .form-header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .form-header h2 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+        .form-group {
+            margin-bottom: 18px;
+        }
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #2c3e50;
+        }
+        .form-group input, .form-group textarea, .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #dbeafe;
+            border-radius: 8px;
+            font-size: 15px;
+            background: #f8fafc;
+            color: #2c3e50;
+        }
+        .submit-btn {
+            background: linear-gradient(135deg, #e67e22 0%, #e74c3c 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 28px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+        .submit-btn:hover {
+            background: linear-gradient(135deg, #e74c3c 0%, #e67e22 100%);
+        }
+        .error-message {
+            color: #e74c3c;
+            margin-bottom: 12px;
+            text-align: center;
+            display: none;
+        }
+        .success-message {
+            color: #27ae60;
+            margin-bottom: 12px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="bug-form-container">
+        <div class="form-header">
+            <h2>Add New Bug</h2>
+        </div>
+        <div id="error-message" class="error-message"></div>
+        <div id="success-message" class="success-message"></div>
+        <form id="bug-form" method="POST" action="/bugs/new">
+            <div class="form-group">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" required autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="description">Description</label>
+                <textarea id="description" name="description" rows="4" required></textarea>
+            </div>
+            <div class="form-group">
+                <label for="severity">Severity</label>
+                <select id="severity" name="severity" required>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="project_id">Project (optional)</label>
+                <input type="text" id="project_id" name="project_id" placeholder="Project ID or leave blank">
+            </div>
+            <div class="form-group">
+                <label for="assigned_to">Assigned To (optional)</label>
+                <input type="text" id="assigned_to" name="assigned_to" placeholder="Developer username or leave blank">
+            </div>
+            <div class="form-group">
+                <label for="reported_by">Reporter</label>
+                <input type="text" id="reported_by" name="reported_by" required placeholder="Your name or username">
+            </div>
+            <button type="submit" class="submit-btn">Submit Bug</button>
+        </form>
+    </div>
+    <script>
+        document.getElementById('bug-form').onsubmit = async function(e) {
+            e.preventDefault();
+            const errorDiv = document.getElementById('error-message');
+            const successDiv = document.getElementById('success-message');
+            errorDiv.style.display = 'none';
+            successDiv.style.display = 'none';
+            const formData = new FormData(this);
+            const data = {
+                title: formData.get('title'),
+                description: formData.get('description'),
+                severity: formData.get('severity'),
+                project_id: formData.get('project_id'),
+                assigned_to: formData.get('assigned_to'),
+                reported_by: formData.get('reported_by')
+            };
+            try {
+                const token = localStorage.getItem('authToken');
+                const response = await fetch('/api/bugs/new', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': token ? `Bearer ${token}` : ''
+                    },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+                if (response.ok && result.status === 'success') {
+                    successDiv.textContent = 'Bug reported successfully!';
+                    successDiv.style.display = 'block';
+                    this.reset();
+                } else {
+                    errorDiv.textContent = result.message || result.error || 'Failed to report bug.';
+                    errorDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errorDiv.textContent = 'Network error. Please try again.';
+                errorDiv.style.display = 'block';
+            }
+        };
+    </script>
+</body>
+</html> 

@@ -35,6 +35,8 @@ impl AppState {
             ("bugs_list.html", include_str!("../templates/bugs_list.html")),
             ("projects.html", include_str!("../templates/projects.html")),
             ("users.html", include_str!("../templates/users.html")),
+            ("register.html", include_str!("../templates/register.html")),
+            ("bug_new.html", include_str!("../templates/bug_new.html")),
         ]).unwrap_or_else(|e| {
             log::warn!("Failed to add templates: {}", e);
         });
@@ -556,6 +558,22 @@ pub async fn show_users_page(
     context.insert("developer_count", &developer_count);
     context.insert("tester_count", &tester_count);
     let html = state.tera.render("users.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// GET /register - Show registration page (admin only)
+pub async fn show_register_page(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Only allow admins
+    if let Err(_) = check_admin_role(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    let html = state.tera.render("register.html", &tera::Context::new())
         .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
     Ok(HttpResponse::Ok().content_type("text/html").body(html))
 }
