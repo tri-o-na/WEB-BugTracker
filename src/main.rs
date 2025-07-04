@@ -70,6 +70,9 @@ async fn main() -> std::io::Result<()> {
                     .route("/login", web::get().to(show_login_page))
                     .route("/bugs/assign", web::get().to(show_bug_assign_form))
                     .route("/bugs/assign", web::post().to(assign_bug))
+                    .route("/bugs", web::get().to(show_bugs_page))
+                    .route("/projects", web::get().to(show_projects_page))
+                    .route("/users", web::get().to(show_users_page))
                     
                     // Root redirect - always go to login
                     .route("/", web::get().to(|| async {

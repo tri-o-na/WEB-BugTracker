@@ -23,18 +23,18 @@ impl AppState {
         let projects_from_db = db.get_projects_from_db().await.unwrap_or_default();
         let projects = Arc::new(Mutex::new(projects_from_db));
         
-        // Initialize Tera templates
-        let mut tera = Tera::new("templates/**/*").unwrap_or_else(|_| {
-            log::warn!("Templates directory not found, creating minimal templates");
-            Tera::default()
-        });
+        // Initialize Tera templates with built-in templates
+        let mut tera = Tera::default();
         
-        // Add built-in templates as fallback
+        // Add built-in templates
         tera.add_raw_templates(vec![
             ("login.html", include_str!("../templates/login.html")),
             ("bug_assign.html", include_str!("../templates/bug_assign.html")),
             ("bug_assigned.html", include_str!("../templates/bug_assigned.html")),
             ("error.html", include_str!("../templates/error.html")),
+            ("bugs_list.html", include_str!("../templates/bugs_list.html")),
+            ("projects.html", include_str!("../templates/projects.html")),
+            ("users.html", include_str!("../templates/users.html")),
         ]).unwrap_or_else(|e| {
             log::warn!("Failed to add templates: {}", e);
         });
@@ -449,4 +449,113 @@ pub async fn get_users(
     })).collect();
     
     Ok(HttpResponse::Ok().json(ApiResponse::success(safe_users)))
+}
+
+// HTML page handlers for beautiful UI
+
+// GET /bugs - Show all bugs page (Protected)
+pub async fn show_bugs_page(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
+    let bugs = state.db.get_bugs(BugQueryParams {
+        status: None,
+        severity: None,
+        project_id: None,
+        assigned_to: None,
+    }).await?;
+    
+    // Calculate bug counts by status
+    let total_bugs = bugs.len();
+    let open_bugs = bugs.iter().filter(|b| b.status == "open").count();
+    let in_progress_bugs = bugs.iter().filter(|b| b.status == "in-progress").count();
+    let resolved_bugs = bugs.iter().filter(|b| b.status == "resolved").count();
+    
+    let mut context = tera::Context::new();
+    context.insert("bugs", &bugs);
+    context.insert("total_bugs", &total_bugs);
+    context.insert("open_bugs", &open_bugs);
+    context.insert("in_progress_bugs", &in_progress_bugs);
+    context.insert("resolved_bugs", &resolved_bugs);
+    
+    let html = state.tera.render("bugs_list.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// GET /projects - Show all projects page (Protected)
+pub async fn show_projects_page(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
+    let projects = state.projects.lock().unwrap().clone();
+    
+    let mut context = tera::Context::new();
+    context.insert("projects", &projects);
+    
+    let html = state.tera.render("projects.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// GET /users - Show all users page (Protected)
+pub async fn show_users_page(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
+    let users = state.db.get_users().await?;
+    
+    // Compute role counts and enrich user data
+    let mut admin_count = 0;
+    let mut developer_count = 0;
+    let mut tester_count = 0;
+    let mut users_for_template = Vec::new();
+    for user in users {
+        let user_initial = user.username.chars().next().map(|c| c.to_string()).unwrap_or("?".to_string());
+        let role_title = match user.role.as_str() {
+            "admin" => { admin_count += 1; "Admin" },
+            "developer" => { developer_count += 1; "Developer" },
+            "tester" => { tester_count += 1; "Tester" },
+            _ => "User",
+        };
+        let mut user_map = serde_json::Map::new();
+        user_map.insert("user_id".to_string(), serde_json::json!(user.user_id));
+        user_map.insert("username".to_string(), serde_json::json!(user.username));
+        user_map.insert("role".to_string(), serde_json::json!(user.role));
+        user_map.insert("created_at".to_string(), serde_json::json!(user.created_at));
+        user_map.insert("user_initial".to_string(), serde_json::json!(user_initial));
+        user_map.insert("role_title".to_string(), serde_json::json!(role_title));
+        users_for_template.push(serde_json::Value::Object(user_map));
+    }
+    let mut context = tera::Context::new();
+    context.insert("users", &users_for_template);
+    context.insert("admin_count", &admin_count);
+    context.insert("developer_count", &developer_count);
+    context.insert("tester_count", &tester_count);
+    let html = state.tera.render("users.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
 }
