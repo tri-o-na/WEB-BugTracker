@@ -10,8 +10,8 @@ pub struct Bug {
     pub reported_by: String,
     pub severity: String,
     pub status: String,
-    pub assigned_to: Option<i64>,
-    pub project_id: Option<i64>,
+    pub assigned_to: Option<Uuid>,
+    pub project_id: Option<Uuid>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -22,8 +22,11 @@ pub struct NewBug {
     pub description: String,
     pub reported_by: String,
     pub severity: String,
-    pub project_id: Option<i64>,
+    #[serde(default)]
+    pub project_id: String,
 }
+
+
 
 #[derive(Deserialize)]
 pub struct UpdateBug {
@@ -31,15 +34,16 @@ pub struct UpdateBug {
     pub description: Option<String>,
     pub status: Option<String>,
     pub severity: Option<String>,
-    pub assigned_to: Option<i64>,
-    pub project_id: Option<i64>,
+    pub assigned_to: Option<Uuid>,
+    pub project_id: Option<Uuid>,
 }
 
 #[derive(Serialize, Clone)]
 pub struct Project {
-    pub project_id: i64,
+    pub project_id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Deserialize)]
@@ -50,7 +54,7 @@ pub struct NewProject {
 
 #[derive(Serialize, FromRow)]
 pub struct User {
-    pub user_id: i64,
+    pub user_id: Uuid,
     pub username: String,
     pub password_hash: String,
     pub role: String,
@@ -80,7 +84,7 @@ pub struct LoginResponse {
 #[derive(Serialize)]
 pub struct RegisterResponse {
     pub status: String,
-    pub user_id: Option<i64>,
+    pub user_id: Option<Uuid>,
     pub username: Option<String>,
     pub message: Option<String>,
 }
@@ -94,7 +98,7 @@ pub struct LogoutResponse {
 #[derive(Deserialize)]
 pub struct BugAssignmentForm {
     pub bug_id: Uuid,
-    pub developer_id: i64,
+    pub developer_id: Uuid,
 }
 
 #[derive(Serialize)]
@@ -108,8 +112,8 @@ pub struct ApiResponse<T> {
 pub struct BugQueryParams {
     pub status: Option<String>,
     pub severity: Option<String>,
-    pub project_id: Option<i64>,
-    pub assigned_to: Option<i64>,
+    pub project_id: Option<Uuid>,
+    pub assigned_to: Option<Uuid>,
 }
 
 impl<T> ApiResponse<T> {

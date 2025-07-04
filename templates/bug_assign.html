@@ -355,7 +355,7 @@
                 width: 100%;
                 position: relative;
                 height: auto;
-            }
+        }
 
             .main-content {
                 margin-left: 0;
@@ -364,7 +364,7 @@
 
             .content-grid {
                 grid-template-columns: 1fr;
-            }
+        }
 
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
@@ -426,13 +426,34 @@
                 <i></i> Logout
             </button>
         </div>
-
+        
         <!-- Main Content -->
         <div class="main-content">
             <div class="content-header">
                 <h1><span></span>Bug Assignment System</h1>
                 <div class="breadcrumb">Dashboard > Bug Management > Assignment</div>
             </div>
+            <div style="margin-bottom: 24px;">
+                <a href="/bugs/new" class="add-bug-btn">+ Add Bug</a>
+            </div>
+            <style>
+            .add-bug-btn {
+                display: inline-block;
+                background: linear-gradient(135deg, #e67e22 0%, #e74c3c 100%);
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 12px 28px;
+                font-size: 16px;
+                font-weight: bold;
+                text-decoration: none;
+                box-shadow: 0 4px 20px rgba(231, 76, 60, 0.08);
+                transition: background 0.2s;
+            }
+            .add-bug-btn:hover {
+                background: linear-gradient(135deg, #e74c3c 0%, #e67e22 100%);
+            }
+            </style>
 
             <div class="stats-grid">
                 <div class="stat-card">
@@ -450,9 +471,9 @@
                 <div class="bugs-section">
                     <h2 class="section-title">Available Open Bugs</h2>
 
-                    {% if bugs %}
-                    {% for bug in bugs %}
-                    <div class="bug-item severity-{{ bug.severity }}">
+            {% if bugs %}
+                {% for bug in bugs %}
+                <div class="bug-item severity-{{ bug.severity }}">
                         <div class="bug-title">
                             {{ bug.title }}
                             <span class="severity-badge severity-{{ bug.severity }}">{{ bug.severity }}</span>
@@ -463,60 +484,60 @@
                         <div class="bug-description">
                             {{ bug.description | truncate(length=120) }}
                         </div>
-                    </div>
-                    {% endfor %}
-                    {% else %}
+                </div>
+                {% endfor %}
+            {% else %}
                     <div class="empty-state">
                         <div class="empty-state-icon"></div>
                         <p>No open bugs available for assignment!</p>
                     </div>
-                    {% endif %}
-                </div>
+            {% endif %}
+        </div>
 
                 <!-- Assignment Form Section -->
                 <div class="assignment-section">
                     <h2 class="section-title">Assign Bug</h2>
 
-                    {% if bugs and developers %}
-                    <form method="POST" action="/bugs/assign">
-                        <div class="form-group">
+        {% if bugs and developers %}
+        <form method="POST" action="/bugs/assign">
+            <div class="form-group">
                             <label for="bug_id" class="form-label">Select Bug to Assign</label>
                             <select name="bug_id" id="bug_id" class="form-select" required>
-                                <option value="">Choose a bug...</option>
-                                {% for bug in bugs %}
-                                <option value="{{ bug.bug_id }}">
+                    <option value="">Choose a bug...</option>
+                    {% for bug in bugs %}
+                    <option value="{{ bug.bug_id }}">
                                     [{{ bug.severity | upper }}] {{ bug.title }}
-                                </option>
-                                {% endfor %}
-                            </select>
-                        </div>
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
 
-                        <div class="form-group">
+            <div class="form-group">
                             <label for="developer_id" class="form-label">Assign to Developer</label>
                             <select name="developer_id" id="developer_id" class="form-select" required>
-                                <option value="">Choose a developer...</option>
-                                {% for dev in developers %}
-                                <option value="{{ dev.user_id }}">
-                                    {{ dev.username }} ({{ dev.role | title }})
-                                </option>
-                                {% endfor %}
-                            </select>
-                        </div>
+                    <option value="">Choose a developer...</option>
+                    {% for dev in developers %}
+                    <option value="{{ dev.user_id }}">
+                        {{ dev.username }} ({{ dev.role | title }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
 
                         <button type="submit" class="assign-btn">
                             Assign Bug
                         </button>
-                    </form>
-                    {% else %}
+        </form>
+        {% else %}
                     <div class="empty-state">
                         <div class="empty-state-icon"></div>
-                        <p><strong>Cannot assign bugs:</strong></p>
+                <p><strong>Cannot assign bugs:</strong></p>
                         <ul style="text-align: left; display: inline-block;">
-                            {% if not bugs %}<li>No open bugs available</li>{% endif %}
-                            {% if not developers %}<li>No developers available</li>{% endif %}
-                        </ul>
-                    </div>
-                    {% endif %}
+                    {% if not bugs %}<li>No open bugs available</li>{% endif %}
+                    {% if not developers %}<li>No developers available</li>{% endif %}
+                </ul>
+            </div>
+        {% endif %}
                 </div>
             </div>
         </div>
@@ -573,4 +594,4 @@
     </script>
 </body>
 
-</html>
+</html> 

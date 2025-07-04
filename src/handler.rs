@@ -3,6 +3,12 @@ use tera::Tera;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use crate::{models::*, error::*, db::Database, auth::*};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct RemoveBugRequest {
+    pub bug_id: String,
+}
 
 // Application state
 pub struct AppState {
@@ -203,6 +209,89 @@ pub async fn delete_bug(
         "success": true,
         "message": "Bug deleted successfully"
     })))
+}
+
+// POST /api/bugs/remove - Remove a bug by ID (admin only, JSON)
+pub async fn remove_bug_api(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+    json: web::Json<RemoveBugRequest>,
+) -> Result<HttpResponse, AppError> {
+    // Check admin role
+    check_admin_role(&state, &req)?;
+    let bug_id = uuid::Uuid::parse_str(&json.bug_id)
+        .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
+    state.db.delete_bug(&bug_id).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "success": true,
+        "message": "Bug deleted successfully"
+    })))
+}
+
+use std::collections::HashMap;
+
+// POST /bugs/new - Handle Add Bug form submission
+pub async fn add_bug_form_handler(
+    state: web::Data<AppState>,
+    mut payload: web::Payload,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check authentication
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
+    // Read raw form data
+    use futures::StreamExt;
+    let mut body = web::BytesMut::new();
+    while let Some(chunk) = payload.next().await {
+        let chunk = chunk.map_err(|e| AppError::Internal(format!("Failed to read request body: {}", e)))?;
+        body.extend_from_slice(&chunk);
+    }
+    
+    let body_str = String::from_utf8(body.to_vec())
+        .map_err(|e| AppError::Internal(format!("Invalid UTF-8 in request body: {}", e)))?;
+    
+    // Parse form data manually
+    let mut form_data = HashMap::new();
+    for pair in body_str.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            let key = urlencoding::decode(key).unwrap_or_default();
+            let value = urlencoding::decode(value).unwrap_or_default();
+            form_data.insert(key.to_string(), value.to_string());
+        }
+    }
+    
+    // Extract required fields
+    let title = form_data.get("title")
+        .ok_or_else(|| AppError::Validation("Title is required".to_string()))?
+        .clone();
+    let description = form_data.get("description")
+        .ok_or_else(|| AppError::Validation("Description is required".to_string()))?
+        .clone();
+    let reported_by = form_data.get("reported_by")
+        .ok_or_else(|| AppError::Validation("Reporter is required".to_string()))?
+        .clone();
+    let severity = form_data.get("severity")
+        .ok_or_else(|| AppError::Validation("Severity is required".to_string()))?
+        .clone();
+    let project_id = form_data.get("project_id").cloned().unwrap_or_default();
+    
+    // Create NewBug struct
+    let new_bug = NewBug {
+        title,
+        description,
+        reported_by,
+        severity,
+        project_id,
+    };
+    
+    let _bug = state.db.create_bug(new_bug).await?;
+    Ok(HttpResponse::Found()
+        .insert_header(("Location", "/bugs"))
+        .finish())
 }
 
 // Project endpoints
@@ -418,7 +507,7 @@ pub async fn assign_bug(
             .finish());
     }
     
-    let updated_bug = state.db.assign_bug(&form.bug_id, form.developer_id).await?;
+    let updated_bug = state.db.assign_bug(&form.bug_id, &form.developer_id).await?;
     
     let mut context = tera::Context::new();
     context.insert("bug", &updated_bug);
@@ -574,6 +663,22 @@ pub async fn show_register_page(
             .finish());
     }
     let html = state.tera.render("register.html", &tera::Context::new())
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// GET /bugs/new - Show the Add Bug form (protected)
+pub async fn show_add_bug_page(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    let html = state.tera.render("bug_new.html", &tera::Context::new())
         .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
     Ok(HttpResponse::Ok().content_type("text/html").body(html))
 }

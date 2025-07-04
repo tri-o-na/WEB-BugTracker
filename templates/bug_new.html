@@ -5,14 +5,118 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Add New Bug - Bug Tracker</title>
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
             min-height: 100vh;
             color: #333;
+        }
+        .dashboard-container {
+            display: flex;
+            min-height: 100vh;
+        }
+        .sidebar {
+            width: 280px;
+            background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+            position: fixed;
+            height: 100vh;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+        .sidebar-header {
+            padding: 25px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        .sidebar-header h2 {
+            color: #ecf0f1;
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+        .sidebar-header p {
+            color: #bdc3c7;
+            font-size: 14px;
+        }
+        .sidebar-nav {
+            padding: 20px 0;
+        }
+        .nav-item {
+            margin: 5px 15px;
+        }
+        .nav-link {
             display: flex;
             align-items: center;
-            justify-content: center;
+            padding: 15px 20px;
+            color: #ecf0f1;
+            text-decoration: none;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+            font-size: 16px;
+            position: relative;
+        }
+        .nav-link:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+        .nav-link.active {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            box-shadow: 0 4px 15px rgba(52, 152, 219, 0.4);
+        }
+        .nav-link i {
+            width: 20px;
+            margin-right: 15px;
+            text-align: center;
+        }
+        .logout-btn {
+            margin: 20px 15px;
+            padding: 12px 20px;
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            width: calc(100% - 30px);
+        }
+        .logout-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(231, 76, 60, 0.4);
+        }
+        .main-content {
+            flex: 1;
+            margin-left: 280px;
+            padding: 30px;
+        }
+        .content-header {
+            background: white;
+            padding: 25px 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+        .content-header h1 {
+            color: #2c3e50;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+        .content-header h1 span {
+            font-size: 36px;
+            margin-right: 15px;
+        }
+        .breadcrumb {
+            color: #7f8c8d;
+            font-size: 14px;
         }
         .bug-form-container {
             background: white;
@@ -20,7 +124,8 @@
             border-radius: 16px;
             box-shadow: 0 8px 40px rgba(44, 62, 80, 0.15);
             min-width: 340px;
-            max-width: 95vw;
+            max-width: 600px;
+            margin: 0 auto;
         }
         .form-header {
             text-align: center;
@@ -79,85 +184,90 @@
     </style>
 </head>
 <body>
-    <div class="bug-form-container">
-        <div class="form-header">
-            <h2>Add New Bug</h2>
+    <div class="dashboard-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>Bug Tracker</h2>
+                <p>Management Dashboard</p>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-item">
+                    <a href="/bugs/assign" class="nav-link">
+                        <i></i> Bug Assignment
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="/bugs" class="nav-link">
+                        <i></i> View All Bugs
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="/projects" class="nav-link">
+                        <i></i> Projects
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="/users" class="nav-link">
+                        <i></i> Users
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="/register" class="nav-link">
+                        <i></i> Register User
+                    </a>
+                </div>
+            </nav>
+            <button class="logout-btn" onclick="logout()">
+                <i></i> Logout
+            </button>
         </div>
-        <div id="error-message" class="error-message"></div>
-        <div id="success-message" class="success-message"></div>
-        <form id="bug-form" method="POST" action="/bugs/new">
-            <div class="form-group">
-                <label for="title">Title</label>
-                <input type="text" id="title" name="title" required autocomplete="off">
+        <!-- Main Content -->
+        <div class="main-content">
+            <div class="content-header">
+                <h1><span></span>Add New Bug</h1>
+                <div class="breadcrumb">Dashboard > Bug Management > Add Bug</div>
             </div>
-            <div class="form-group">
-                <label for="description">Description</label>
-                <textarea id="description" name="description" rows="4" required></textarea>
+            <div class="bug-form-container">
+                <div class="form-header">
+                    <h2>Add New Bug</h2>
+                </div>
+                <form id="bug-form" method="POST" action="/bugs/new">
+                    <div class="form-group">
+                        <label for="title">Title</label>
+                        <input type="text" id="title" name="title" required autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="description">Description</label>
+                        <textarea id="description" name="description" rows="4" required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="severity">Severity</label>
+                        <select id="severity" name="severity" required>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="project_id">Project (optional)</label>
+                        <input type="text" id="project_id" name="project_id" placeholder="Project ID or leave blank">
+                    </div>
+                    <div class="form-group">
+                        <label for="reported_by">Reporter</label>
+                        <input type="text" id="reported_by" name="reported_by" required placeholder="Your name or username">
+                    </div>
+                    <button type="submit" class="submit-btn">Submit Bug</button>
+                </form>
             </div>
-            <div class="form-group">
-                <label for="severity">Severity</label>
-                <select id="severity" name="severity" required>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="critical">Critical</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="project_id">Project (optional)</label>
-                <input type="text" id="project_id" name="project_id" placeholder="Project ID or leave blank">
-            </div>
-            <div class="form-group">
-                <label for="assigned_to">Assigned To (optional)</label>
-                <input type="text" id="assigned_to" name="assigned_to" placeholder="Developer username or leave blank">
-            </div>
-            <div class="form-group">
-                <label for="reported_by">Reporter</label>
-                <input type="text" id="reported_by" name="reported_by" required placeholder="Your name or username">
-            </div>
-            <button type="submit" class="submit-btn">Submit Bug</button>
-        </form>
+        </div>
     </div>
     <script>
-        document.getElementById('bug-form').onsubmit = async function(e) {
-            e.preventDefault();
-            const errorDiv = document.getElementById('error-message');
-            const successDiv = document.getElementById('success-message');
-            errorDiv.style.display = 'none';
-            successDiv.style.display = 'none';
-            const formData = new FormData(this);
-            const data = {
-                title: formData.get('title'),
-                description: formData.get('description'),
-                severity: formData.get('severity'),
-                project_id: formData.get('project_id'),
-                assigned_to: formData.get('assigned_to'),
-                reported_by: formData.get('reported_by')
-            };
-            try {
-                const token = localStorage.getItem('authToken');
-                const response = await fetch('/api/bugs/new', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': token ? `Bearer ${token}` : ''
-                    },
-                    body: JSON.stringify(data)
-                });
-                const result = await response.json();
-                if (response.ok && result.status === 'success') {
-                    successDiv.textContent = 'Bug reported successfully!';
-                    successDiv.style.display = 'block';
-                    this.reset();
-                } else {
-                    errorDiv.textContent = result.message || result.error || 'Failed to report bug.';
-                    errorDiv.style.display = 'block';
-                }
-            } catch (err) {
-                errorDiv.textContent = 'Network error. Please try again.';
-                errorDiv.style.display = 'block';
-            }
-        };
+        function logout() {
+            localStorage.removeItem('authToken');
+            window.location.href = '/login';
+        }
     </script>
 </body>
 </html> 

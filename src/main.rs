@@ -4,7 +4,7 @@ mod db;
 mod auth;
 mod handler;
 
-use actix_web::{web, App, HttpServer, middleware::Logger};
+use actix_web::{web, App, HttpServer, middleware::Logger, HttpResponse};
 use std::env;
 use log::info;
 
@@ -46,7 +46,8 @@ async fn main() -> std::io::Result<()> {
             .service(
                 web::scope("/api")
                     // Bug endpoints
-                    .route("/bugs/new", web::post().to(create_bug))
+                    .route("/bugs", web::post().to(create_bug))
+                    .route("/bugs/remove", web::post().to(remove_bug_api))
                     .route("/bugs", web::get().to(get_bugs))
                     .route("/bugs/{id}", web::get().to(get_bug_by_id))
                     .route("/bugs/{id}", web::patch().to(update_bug))
@@ -74,7 +75,9 @@ async fn main() -> std::io::Result<()> {
                     .route("/projects", web::get().to(show_projects_page))
                     .route("/users", web::get().to(show_users_page))
                     .route("/register", web::get().to(show_register_page))
-                    .route("/bug/new", web::get().to(create_bug))
+                    .route("/bug/new", web::get().to(show_add_bug_page))
+                    .route("/bugs/new", web::get().to(show_add_bug_page))
+                    .route("/bugs/new", web::post().to(add_bug_form_handler))
                     // Root redirect - always go to login
                     .route("/", web::get().to(|| async {
                         actix_web::HttpResponse::Found()

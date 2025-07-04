@@ -32,6 +32,14 @@ impl Database {
         let bug_id_str = bug_id.to_string();
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         
+        // Convert project_id string to UUID if not empty
+        let project_id_uuid = if new_bug.project_id.trim().is_empty() {
+            None
+        } else {
+            Some(Uuid::parse_str(new_bug.project_id.trim())
+                .map_err(|_| AppError::Validation("Invalid project ID format".to_string()))?)
+        };
+        
         // Insert into database with string representation of UUID
         sqlx::query(
             r#"
@@ -44,7 +52,7 @@ impl Database {
         .bind(&new_bug.description)
         .bind(&new_bug.reported_by)
         .bind(&new_bug.severity)
-        .bind(new_bug.project_id)
+        .bind(project_id_uuid.map(|u| u.to_string()))
         .bind(&now)
         .bind(&now)
         .execute(&self.pool)
@@ -93,8 +101,8 @@ impl Database {
                 reported_by: row.get("reported_by"),
                 severity: row.get("severity"),
                 status: row.get("status"),
-                assigned_to: row.get("assigned_to"),
-                project_id: row.get("project_id"),
+                assigned_to: row.get::<Option<String>, _>("assigned_to").and_then(|s| Uuid::parse_str(&s).ok()),
+                project_id: row.get::<Option<String>, _>("project_id").and_then(|s| Uuid::parse_str(&s).ok()),
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
             });
@@ -121,8 +129,8 @@ impl Database {
             reported_by: row.get("reported_by"),
             severity: row.get("severity"),
             status: row.get("status"),
-            assigned_to: row.get("assigned_to"),
-            project_id: row.get("project_id"),
+            assigned_to: row.get::<Option<String>, _>("assigned_to").and_then(|s| Uuid::parse_str(&s).ok()),
+            project_id: row.get::<Option<String>, _>("project_id").and_then(|s| Uuid::parse_str(&s).ok()),
             created_at: row.get("created_at"),
             updated_at: row.get("updated_at"),
         })
@@ -170,14 +178,14 @@ impl Database {
         }
         if let Some(assigned_to) = update.assigned_to {
             sqlx::query("UPDATE bugs SET assigned_to = ?1 WHERE bug_id = ?2")
-                .bind(assigned_to)
+                .bind(assigned_to.to_string())
                 .bind(&bug_id_str)
                 .execute(&self.pool)
                 .await?;
         }
         if let Some(project_id) = update.project_id {
             sqlx::query("UPDATE bugs SET project_id = ?1 WHERE bug_id = ?2")
-                .bind(project_id)
+                .bind(project_id.to_string())
                 .bind(&bug_id_str)
                 .execute(&self.pool)
                 .await?;
@@ -200,12 +208,12 @@ impl Database {
         Ok(())
     }
 
-    pub async fn assign_bug(&self, bug_id: &Uuid, developer_id: i64) -> AppResult<Bug> {
+    pub async fn assign_bug(&self, bug_id: &Uuid, developer_id: &Uuid) -> AppResult<Bug> {
         let bug_id_str = bug_id.to_string();
         
         // Check if developer exists
         let developer_exists = sqlx::query("SELECT user_id FROM users WHERE user_id = ?1")
-            .bind(developer_id)
+            .bind(developer_id.to_string())
             .fetch_optional(&self.pool)
             .await?;
 
@@ -218,7 +226,7 @@ impl Database {
         let result = sqlx::query(
             "UPDATE bugs SET assigned_to = ?1, status = 'in-progress', updated_at = ?2 WHERE bug_id = ?3"
         )
-        .bind(developer_id)
+        .bind(developer_id.to_string())
         .bind(&now)
         .bind(&bug_id_str)
         .execute(&self.pool)
@@ -263,14 +271,14 @@ impl Database {
         .fetch_one(&self.pool)
         .await?;
 
-        let user_id: i64 = result.get(0);
+        let user_id: String = result.get(0);
         
         // Return the created user
-        self.get_user_by_id(user_id).await
+        self.get_user_by_id(&Uuid::parse_str(&user_id).unwrap()).await
     }
 
     pub async fn get_user_by_username(&self, username: &str) -> AppResult<User> {
-        let user = sqlx::query_as::<_, User>(
+        let user = sqlx::query(
             "SELECT user_id, username, password_hash, role, created_at FROM users WHERE username = ?1"
         )
         .bind(username)
@@ -278,47 +286,74 @@ impl Database {
         .await?
         .ok_or_else(|| AppError::NotFound(format!("User {} not found", username)))?;
 
-        Ok(user)
+        Ok(User {
+            user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+            username: user.get("username"),
+            password_hash: user.get("password_hash"),
+            role: user.get("role"),
+            created_at: user.get("created_at"),
+        })
     }
 
-    pub async fn get_user_by_id(&self, user_id: i64) -> AppResult<User> {
-        let user = sqlx::query_as::<_, User>(
+    pub async fn get_user_by_id(&self, user_id: &Uuid) -> AppResult<User> {
+        let user = sqlx::query(
             "SELECT user_id, username, password_hash, role, created_at FROM users WHERE user_id = ?1"
         )
-        .bind(user_id)
+        .bind(user_id.to_string())
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("User with id {} not found", user_id)))?;
 
-        Ok(user)
+        Ok(User {
+            user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+            username: user.get("username"),
+            password_hash: user.get("password_hash"),
+            role: user.get("role"),
+            created_at: user.get("created_at"),
+        })
     }
 
     pub async fn get_users(&self) -> AppResult<Vec<User>> {
-        let users = sqlx::query_as::<_, User>(
+        let users = sqlx::query(
             "SELECT user_id, username, password_hash, role, created_at FROM users ORDER BY username"
         )
         .fetch_all(&self.pool)
         .await?;
 
-        Ok(users)
+        let mut user_list = Vec::new();
+        for user in users {
+            user_list.push(User {
+                user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+                username: user.get("username"),
+                password_hash: user.get("password_hash"),
+                role: user.get("role"),
+                created_at: user.get("created_at"),
+            });
+        }
+        Ok(user_list)
     }
 
     // Project operations (database fallback, but primarily in-memory)
     pub async fn get_projects_from_db(&self) -> AppResult<Vec<Project>> {
-        let projects = sqlx::query_as::<_, (i64, String, Option<String>)>(
-            "SELECT project_id, name, description FROM projects ORDER BY name"
+        let projects = sqlx::query(
+            "SELECT project_id, name, description, created_at FROM projects ORDER BY name"
         )
         .fetch_all(&self.pool)
-        .await?
-        .into_iter()
-        .map(|(project_id, name, description)| Project {
-            project_id,
-            name,
-            description,
-        })
-        .collect();
+        .await?;
 
-        Ok(projects)
+        let mut project_list = Vec::new();
+        for project in projects {
+            let project_id_str: String = project.get::<String, _>("project_id");
+            let project_id = Uuid::parse_str(&project_id_str)
+                .map_err(|e| AppError::Internal(format!("Invalid UUID in project_id: {}", e)))?;
+            project_list.push(Project {
+                project_id,
+                name: project.get("name"),
+                description: project.get("description"),
+                created_at: project.get("created_at"),
+            });
+        }
+        Ok(project_list)
     }
 
     pub async fn add_project_to_db(&self, project: &NewProject) -> AppResult<Project> {
@@ -333,9 +368,10 @@ impl Database {
         let project_id: i64 = result.get(0);
         
         Ok(Project {
-            project_id,
+            project_id: Uuid::parse_str(project_id.to_string().as_str()).unwrap(),
             name: project.name.clone(),
             description: project.description.clone(),
+            created_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         })
     }
 }
