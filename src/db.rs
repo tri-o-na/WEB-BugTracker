@@ -54,15 +54,18 @@ impl Database {
         self.get_bug_by_id(&bug_id).await
     }
 
+
+
+
     pub async fn get_bugs(&self, params: BugQueryParams) -> AppResult<Vec<Bug>> {
         let mut query = "SELECT bug_id, title, description, reported_by, severity, status, assigned_to, project_id, created_at, updated_at FROM bugs WHERE 1=1".to_string();
         let mut conditions = Vec::new();
 
         if let Some(status) = &params.status {
-            conditions.push(format!(" AND status = '{}'", status));
+            conditions.push(format!(" AND status = '{}'", status.replace("'", "''")));
         }
         if let Some(severity) = &params.severity {
-            conditions.push(format!(" AND severity = '{}'", severity));
+            conditions.push(format!(" AND severity = '{}'", severity.replace("'", "''")));
         }
         if let Some(project_id) = params.project_id {
             conditions.push(format!(" AND project_id = {}", project_id));
@@ -85,7 +88,7 @@ impl Database {
             let bug_id_str: String = row.get("bug_id");
             let bug_id = Uuid::parse_str(&bug_id_str)
                 .map_err(|e| AppError::Internal(format!("Invalid UUID: {}", e)))?;
-            
+
             bugs.push(Bug {
                 bug_id,
                 title: row.get("title"),

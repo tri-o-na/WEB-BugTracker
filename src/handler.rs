@@ -1,9 +1,10 @@
-use actix_web::{web, HttpResponse, HttpRequest, Result};
+use actix_web::{get, web, HttpResponse, HttpRequest, Result, Responder};
 use tera::Tera;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use crate::{models::*, error::*, db::Database, auth::*};
-
+use serde::Deserialize;
+use sqlx::SqlitePool;
 // Application state
 pub struct AppState {
     pub db: Database,
@@ -12,6 +13,14 @@ pub struct AppState {
     pub projects: Arc<Mutex<Vec<Project>>>,
     pub tera: Tera,
 }
+
+#[derive(Deserialize)]
+pub struct BugFilter {
+    pub status: Option<String>,
+    pub severity: Option<String>,
+    pub project_id: Option<i32>,  // Assuming project_id is integer
+}
+
 
 impl AppState {
     pub async fn new(database_url: &str) -> Result<Self, AppError> {
@@ -292,3 +301,4 @@ pub async fn get_users(
     
     Ok(HttpResponse::Ok().json(ApiResponse::success(safe_users)))
 }
+
