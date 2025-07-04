@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bug Assigned - Bug Tracker</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #28a745;
+            text-align: center;
+            margin-bottom: 30px;
+            border-bottom: 3px solid #28a745;
+            padding-bottom: 10px;
+        }
+        .success-message {
+            background-color: #d4edda;
+            color: #155724;
+            padding: 15px;
+            border: 1px solid #c3e6cb;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border: 1px solid #f5c6cb;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .bug-details {
+            background-color: #f8f9fa;
+            padding: 20px;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+            margin-bottom: 20px;
+        }
+        .detail-row {
+            margin-bottom: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .detail-label {
+            font-weight: bold;
+            color: #555;
+            display: inline-block;
+            width: 120px;
+        }
+        .detail-value {
+            color: #333;
+        }
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .status-in-progress {
+            background-color: #ffc107;
+            color: #000;
+        }
+        .status-open {
+            background-color: #17a2b8;
+            color: #fff;
+        }
+        .severity-high { color: #dc3545; font-weight: bold; }
+        .severity-critical { color: #8b0000; font-weight: bold; }
+        .severity-medium { color: #ffc107; font-weight: bold; }
+        .severity-low { color: #28a745; font-weight: bold; }
+        .actions {
+            text-align: center;
+            margin-top: 30px;
+        }
+        .btn {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            margin: 0 10px;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        .btn-secondary {
+            background-color: #6c757d;
+        }
+        .btn-secondary:hover {
+            background-color: #545b62;
+        }
+        .nav-links {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .nav-links a {
+            color: #007bff;
+            text-decoration: none;
+            margin: 0 15px;
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid #007bff;
+            transition: all 0.3s;
+        }
+        .nav-links a:hover {
+            background-color: #007bff;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-links">
+            <a href="/bugs/assign">Bug Assignment</a>
+            <a href="/api/bugs">View All Bugs (JSON)</a>
+            <a href="/api/projects">View Projects (JSON)</a>
+        </div>
+        
+        {% if success %}
+            <h1>✅ Bug Assignment Successful!</h1>
+            <div class="success-message">
+                {{ message }}
+            </div>
+        {% else %}
+            <h1>❌ Bug Assignment Failed</h1>
+            <div class="error-message">
+                {{ message | default(value="An error occurred while assigning the bug.") }}
+            </div>
+        {% endif %}
+
+        {% if bug %}
+        <div class="bug-details">
+            <h3>Bug Details</h3>
+            
+            <div class="detail-row">
+                <span class="detail-label">Bug ID:</span>
+                <span class="detail-value">{{ bug.bug_id }}</span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Title:</span>
+                <span class="detail-value"><strong>{{ bug.title }}</strong></span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Description:</span>
+                <span class="detail-value">{{ bug.description }}</span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Reporter:</span>
+                <span class="detail-value">{{ bug.reported_by }}</span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Severity:</span>
+                <span class="detail-value severity-{{ bug.severity }}">{{ bug.severity | upper }}</span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Status:</span>
+                <span class="detail-value">
+                    <span class="status-badge status-{{ bug.status }}">{{ bug.status | replace(from="-", to=" ") | title }}</span>
+                </span>
+            </div>
+            
+            {% if bug.assigned_to %}
+            <div class="detail-row">
+                <span class="detail-label">Assigned To:</span>
+                <span class="detail-value">Developer ID: {{ bug.assigned_to }}</span>
+            </div>
+            {% endif %}
+            
+            {% if bug.project_id %}
+            <div class="detail-row">
+                <span class="detail-label">Project:</span>
+                <span class="detail-value">Project ID: {{ bug.project_id }}</span>
+            </div>
+            {% endif %}
+            
+            <div class="detail-row">
+                <span class="detail-label">Created:</span>
+                <span class="detail-value">{{ bug.created_at }}</span>
+            </div>
+            
+            <div class="detail-row">
+                <span class="detail-label">Updated:</span>
+                <span class="detail-value">{{ bug.updated_at }}</span>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="actions">
+            <a href="/bugs/assign" class="btn">Assign Another Bug</a>
+            <a href="/api/bugs" class="btn btn-secondary">View All Bugs</a>
+        </div>
+        
+        <div style="margin-top: 30px; text-align: center; color: #666;">
+            <small>Bug Tracker System - Group 7 Practical</small>
+        </div>
+    </div>
+</body>
+</html> 

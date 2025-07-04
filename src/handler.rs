@@ -1,0 +1,294 @@
+use actix_web::{web, HttpResponse, HttpRequest, Result};
+use tera::Tera;
+use std::sync::{Arc, Mutex};
+use crate::{models::*, error::*, db::Database, auth::*};
+
+// Application state
+pub struct AppState {
+    pub db: Database,
+    pub auth_service: AuthService,
+    pub session_manager: SessionManager,
+    pub projects: Arc<Mutex<Vec<Project>>>,
+    pub tera: Tera,
+}
+
+impl AppState {
+    pub async fn new(database_url: &str) -> Result<Self, AppError> {
+        let db = Database::new(database_url).await?;
+        let auth_service = AuthService::new();
+        let session_manager = SessionManager::new();
+        
+        // Load projects from database into memory
+        let projects_from_db = db.get_projects_from_db().await.unwrap_or_default();
+        let projects = Arc::new(Mutex::new(projects_from_db));
+        
+        // Initialize Tera templates
+        let mut tera = Tera::new("templates/**/*").unwrap_or_else(|_| {
+            log::warn!("Templates directory not found, creating minimal templates");
+            Tera::default()
+        });
+        
+        // Add built-in templates as fallback
+        tera.add_raw_templates(vec![
+            ("bug_assign.html", include_str!("../templates/bug_assign.html")),
+            ("bug_assigned.html", include_str!("../templates/bug_assigned.html")),
+            ("error.html", include_str!("../templates/error.html")),
+        ]).unwrap_or_else(|e| {
+            log::warn!("Failed to add templates: {}", e);
+        });
+        
+        Ok(AppState {
+            db,
+            auth_service,
+            session_manager,
+            projects,
+            tera,
+        })
+    }
+}
+
+// Helper function to get session from request headers
+fn get_session_token(req: &HttpRequest) -> Option<String> {
+    req.headers()
+        .get("Authorization")
+        .and_then(|h| h.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .map(|s| s.to_string())
+}
+
+// Helper function to check if user is admin
+fn check_admin_role(state: &web::Data<AppState>, req: &HttpRequest) -> Result<UserSession, AppError> {
+    let token = get_session_token(req)
+        .ok_or_else(|| AppError::Authentication("No authorization token provided".to_string()))?;
+    
+    let session = state.session_manager.get_session(&token)
+        .ok_or_else(|| AppError::Authentication("Invalid session token".to_string()))?;
+    
+    if !state.session_manager.is_valid_session(&token) {
+        return Err(AppError::Authentication("Session expired".to_string()));
+    }
+    
+    let role = Role::from(session.role.as_str());
+    if !role.can_create_project() {
+        return Err(AppError::Authorization("Admin access required".to_string()));
+    }
+    
+    Ok(session)
+}
+
+// Bug endpoints
+
+// POST /bugs/new - Create a new bug report
+pub async fn create_bug(
+    state: web::Data<AppState>,
+    new_bug: web::Json<NewBug>,
+) -> Result<HttpResponse, AppError> {
+    // Validate input
+    if new_bug.title.trim().is_empty() {
+        return Err(AppError::Validation("Title cannot be empty".to_string()));
+    }
+    if new_bug.description.trim().is_empty() {
+        return Err(AppError::Validation("Description cannot be empty".to_string()));
+    }
+    if new_bug.reported_by.trim().is_empty() {
+        return Err(AppError::Validation("Reporter name cannot be empty".to_string()));
+    }
+    if !["low", "medium", "high", "critical"].contains(&new_bug.severity.as_str()) {
+        return Err(AppError::Validation("Invalid severity level".to_string()));
+    }
+
+    let bug = state.db.create_bug(new_bug.into_inner()).await?;
+    Ok(HttpResponse::Created().json(ApiResponse::success(bug)))
+}
+
+// GET /bugs - List all bugs with optional filtering
+pub async fn get_bugs(
+    state: web::Data<AppState>,
+    query: web::Query<BugQueryParams>,
+) -> Result<HttpResponse, AppError> {
+    let bugs = state.db.get_bugs(query.into_inner()).await?;
+    Ok(HttpResponse::Ok().json(ApiResponse::success(bugs)))
+}
+
+// GET /bugs/:id - Get a specific bug by ID
+pub async fn get_bug_by_id(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+) -> Result<HttpResponse, AppError> {
+    let bug_id = path.into_inner();
+    let bug = state.db.get_bug_by_id(&bug_id).await?;
+    Ok(HttpResponse::Ok().json(ApiResponse::success(bug)))
+}
+
+// PATCH /bugs/:id - Update a bug
+pub async fn update_bug(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+    update: web::Json<UpdateBug>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    let bug_id = path.into_inner();
+    
+    // Check if user has permission to update bugs
+    if let Some(token) = get_session_token(&req) {
+        if let Some(session) = state.session_manager.get_session(&token) {
+            let role = Role::from(session.role.as_str());
+            if !role.can_update_bug_status() {
+                return Err(AppError::Authorization("Insufficient permissions to update bugs".to_string()));
+            }
+        }
+    }
+    
+    let updated_bug = state.db.update_bug(&bug_id, update.into_inner()).await?;
+    Ok(HttpResponse::Ok().json(ApiResponse::success(updated_bug)))
+}
+
+// DELETE /bugs/:id - Delete a bug
+pub async fn delete_bug(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    let bug_id = path.into_inner();
+    
+    // Check admin role
+    check_admin_role(&state, &req)?;
+    
+    state.db.delete_bug(&bug_id).await?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "success": true,
+        "message": "Bug deleted successfully"
+    })))
+}
+
+// Project endpoints
+
+// GET /projects - Get all projects
+pub async fn get_projects(
+    state: web::Data<AppState>,
+) -> Result<HttpResponse, AppError> {
+    let projects = state.projects.lock().unwrap().clone();
+    Ok(HttpResponse::Ok().json(ApiResponse::success(projects)))
+}
+
+// POST /projects - Add a new project (admin only)
+pub async fn create_project(
+    state: web::Data<AppState>,
+    new_project: web::Json<NewProject>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check admin role
+    check_admin_role(&state, &req)?;
+    
+    // Validate input
+    if new_project.name.trim().is_empty() {
+        return Err(AppError::Validation("Project name cannot be empty".to_string()));
+    }
+    
+    // Add to database
+    let project = state.db.add_project_to_db(&new_project).await?;
+    
+    // Add to in-memory state
+    if let Ok(mut projects) = state.projects.lock() {
+        projects.push(project.clone());
+    }
+    
+    Ok(HttpResponse::Created().json(ApiResponse::success(project)))
+}
+
+// Authentication endpoints
+
+// POST /login - User login
+pub async fn login(
+    state: web::Data<AppState>,
+    login_req: web::Json<LoginRequest>,
+) -> Result<HttpResponse, AppError> {
+    let user = state.db.get_user_by_username(&login_req.username).await?;
+    
+    if state.auth_service.authenticate(&login_req.username, &login_req.password, &user.password_hash) {
+        let token = state.session_manager.create_session(&user);
+        Ok(HttpResponse::Ok().json(LoginResponse {
+            status: "success".to_string(),
+            token: Some(token),
+            message: Some("Login successful".to_string()),
+        }))
+    } else {
+        Ok(HttpResponse::Unauthorized().json(LoginResponse {
+            status: "failure".to_string(),
+            token: None,
+            message: Some("Invalid credentials".to_string()),
+        }))
+    }
+}
+
+// HTML endpoints for bug assignment
+
+// GET /bugs/assign - Show bug assignment form
+pub async fn show_bug_assign_form(
+    state: web::Data<AppState>,
+) -> Result<HttpResponse, AppError> {
+    let bugs = state.db.get_bugs(BugQueryParams {
+        status: Some("open".to_string()),
+        severity: None,
+        project_id: None,
+        assigned_to: None,
+    }).await?;
+    
+    let users = state.db.get_users().await?;
+    let developers: Vec<_> = users.into_iter()
+        .filter(|u| u.role == "developer" || u.role == "admin")
+        .collect();
+    
+    let mut context = tera::Context::new();
+    context.insert("bugs", &bugs);
+    context.insert("developers", &developers);
+    
+    let html = state.tera.render("bug_assign.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// POST /bugs/assign - Process bug assignment
+pub async fn assign_bug(
+    state: web::Data<AppState>,
+    form: web::Form<BugAssignmentForm>,
+) -> Result<HttpResponse, AppError> {
+    let updated_bug = state.db.assign_bug(&form.bug_id, form.developer_id).await?;
+    
+    let mut context = tera::Context::new();
+    context.insert("bug", &updated_bug);
+    context.insert("success", &true);
+    context.insert("message", &"Bug assigned successfully!");
+    
+    let html = state.tera.render("bug_assigned.html", &context)
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
+}
+
+// Additional utility endpoints
+
+// GET /users - Get all users (for dropdowns, etc.)
+pub async fn get_users(
+    state: web::Data<AppState>,
+) -> Result<HttpResponse, AppError> {
+    let users = state.db.get_users().await?;
+    // Don't return password hashes
+    let safe_users: Vec<_> = users.into_iter().map(|u| serde_json::json!({
+        "user_id": u.user_id,
+        "username": u.username,
+        "role": u.role,
+        "created_at": u.created_at
+    })).collect();
+    
+    Ok(HttpResponse::Ok().json(ApiResponse::success(safe_users)))
+}
+
+// Health check endpoint
+pub async fn health_check() -> Result<HttpResponse, AppError> {
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "status": "healthy",
+        "timestamp": chrono::Utc::now().to_rfc3339()
+    })))
+}

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Assign Bug - Bug Tracker</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+            border-bottom: 3px solid #007bff;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        select, input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        select:focus, input:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+        .btn {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        .bug-info {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #007bff;
+        }
+        .bug-item {
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #fff;
+        }
+        .severity-high { border-left: 4px solid #dc3545; }
+        .severity-critical { border-left: 4px solid #8b0000; }
+        .severity-medium { border-left: 4px solid #ffc107; }
+        .severity-low { border-left: 4px solid #28a745; }
+        .nav-links {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .nav-links a {
+            color: #007bff;
+            text-decoration: none;
+            margin: 0 15px;
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid #007bff;
+            transition: all 0.3s;
+        }
+        .nav-links a:hover {
+            background-color: #007bff;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-links">
+            <a href="/bugs/assign">Bug Assignment</a>
+            <a href="/api/bugs">View All Bugs (JSON)</a>
+            <a href="/api/projects">View Projects (JSON)</a>
+        </div>
+        
+        <h1>🐛 Bug Assignment System</h1>
+        
+        <div class="bug-info">
+            <h3>Available Open Bugs ({{ bugs | length }})</h3>
+            {% if bugs %}
+                {% for bug in bugs %}
+                <div class="bug-item severity-{{ bug.severity }}">
+                    <strong>{{ bug.title }}</strong> ({{ bug.severity | upper }})
+                    <br>
+                    <small>ID: {{ bug.bug_id }} | Reporter: {{ bug.reported_by }}</small>
+                    <br>
+                    <em>{{ bug.description | truncate(length=100) }}</em>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p>No open bugs available for assignment.</p>
+            {% endif %}
+        </div>
+
+        {% if bugs and developers %}
+        <form method="POST" action="/bugs/assign">
+            <div class="form-group">
+                <label for="bug_id">Select Bug to Assign:</label>
+                <select name="bug_id" id="bug_id" required>
+                    <option value="">Choose a bug...</option>
+                    {% for bug in bugs %}
+                    <option value="{{ bug.bug_id }}">
+                        {{ bug.title }} ({{ bug.severity | upper }}) - {{ bug.reported_by }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="developer_id">Assign to Developer:</label>
+                <select name="developer_id" id="developer_id" required>
+                    <option value="">Choose a developer...</option>
+                    {% for dev in developers %}
+                    <option value="{{ dev.user_id }}">
+                        {{ dev.username }} ({{ dev.role | title }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <button type="submit" class="btn">Assign Bug</button>
+            </div>
+        </form>
+        {% else %}
+            <div class="bug-info">
+                <p><strong>Cannot assign bugs:</strong></p>
+                <ul>
+                    {% if not bugs %}<li>No open bugs available</li>{% endif %}
+                    {% if not developers %}<li>No developers available</li>{% endif %}
+                </ul>
+            </div>
+        {% endif %}
+        
+        <div style="margin-top: 30px; text-align: center; color: #666;">
+            <p>Available Developers: {{ developers | length }}</p>
+            <small>Bug Tracker System - Group 7 Practical</small>
+        </div>
+    </div>
+</body>
+</html> 
