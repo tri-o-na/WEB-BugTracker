@@ -1,6 +1,7 @@
 use actix_web::{web, HttpResponse, HttpRequest, Result};
 use tera::Tera;
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 use crate::{models::*, error::*, db::Database, auth::*};
 
 // Application state
@@ -115,7 +116,10 @@ pub async fn get_bug_by_id(
     state: web::Data<AppState>,
     path: web::Path<String>,
 ) -> Result<HttpResponse, AppError> {
-    let bug_id = path.into_inner();
+    let bug_id_str = path.into_inner();
+    let bug_id = Uuid::parse_str(&bug_id_str)
+        .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
+    
     let bug = state.db.get_bug_by_id(&bug_id).await?;
     Ok(HttpResponse::Ok().json(ApiResponse::success(bug)))
 }
@@ -127,7 +131,9 @@ pub async fn update_bug(
     update: web::Json<UpdateBug>,
     req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
-    let bug_id = path.into_inner();
+    let bug_id_str = path.into_inner();
+    let bug_id = Uuid::parse_str(&bug_id_str)
+        .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
     
     // Check if user has permission to update bugs
     if let Some(token) = get_session_token(&req) {
@@ -149,7 +155,9 @@ pub async fn delete_bug(
     path: web::Path<String>,
     req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
-    let bug_id = path.into_inner();
+    let bug_id_str = path.into_inner();
+    let bug_id = Uuid::parse_str(&bug_id_str)
+        .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
     
     // Check admin role
     check_admin_role(&state, &req)?;
@@ -218,6 +226,54 @@ pub async fn login(
             token: None,
             message: Some("Invalid credentials".to_string()),
         }))
+    }
+}
+
+// POST /register - User registration
+pub async fn register(
+    state: web::Data<AppState>,
+    register_req: web::Json<RegisterRequest>,
+) -> Result<HttpResponse, AppError> {
+    // Validate input
+    if register_req.username.trim().is_empty() {
+        return Err(AppError::Validation("Username cannot be empty".to_string()));
+    }
+    if register_req.username.len() < 3 {
+        return Err(AppError::Validation("Username must be at least 3 characters long".to_string()));
+    }
+    if register_req.password.len() < 6 {
+        return Err(AppError::Validation("Password must be at least 6 characters long".to_string()));
+    }
+    
+    // Check username format (alphanumeric + underscore/dot/dash)
+    if !register_req.username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-') {
+        return Err(AppError::Validation("Username can only contain letters, numbers, underscore, dot, or dash".to_string()));
+    }
+    
+    // Hash the password
+    let password_hash = state.auth_service.hash_new_password(&register_req.password);
+    
+    // Create the user
+    match state.db.create_user(&register_req, &password_hash).await {
+        Ok(user) => {
+            // Create a session for the new user
+            let _token = state.session_manager.create_session(&user);
+            
+            Ok(HttpResponse::Created().json(RegisterResponse {
+                status: "success".to_string(),
+                user_id: Some(user.user_id),
+                username: Some(user.username),
+                message: Some("User registered successfully".to_string()),
+            }))
+        }
+        Err(e) => {
+            Ok(HttpResponse::BadRequest().json(RegisterResponse {
+                status: "failure".to_string(),
+                user_id: None,
+                username: None,
+                message: Some(e.to_string()),
+            }))
+        }
     }
 }
 

@@ -4,7 +4,7 @@ use sqlx::FromRow;
 
 #[derive(Serialize, FromRow, Clone)]
 pub struct Bug {
-    pub bug_id: String,
+    pub bug_id: Uuid,
     pub title: String,
     pub description: String,
     pub reported_by: String,
@@ -63,6 +63,13 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+#[derive(Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    pub role: Option<String>, // Optional, defaults to "user"
+}
+
 #[derive(Serialize)]
 pub struct LoginResponse {
     pub status: String,
@@ -70,9 +77,17 @@ pub struct LoginResponse {
     pub message: Option<String>,
 }
 
+#[derive(Serialize)]
+pub struct RegisterResponse {
+    pub status: String,
+    pub user_id: Option<i64>,
+    pub username: Option<String>,
+    pub message: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub struct BugAssignmentForm {
-    pub bug_id: String,
+    pub bug_id: Uuid,
     pub developer_id: i64,
 }
 
