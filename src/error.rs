@@ -23,9 +23,6 @@ pub enum AppError {
     
     #[error("Internal server error: {0}")]
     Internal(String),
-    
-    #[error("Bad request: {0}")]
-    BadRequest(String),
 }
 
 impl ResponseError for AppError {
@@ -38,7 +35,6 @@ impl ResponseError for AppError {
             AppError::NotFound(_) => actix_web::http::StatusCode::NOT_FOUND,
             AppError::Conflict(_) => actix_web::http::StatusCode::CONFLICT,
             AppError::Internal(_) => actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
-            AppError::BadRequest(_) => actix_web::http::StatusCode::BAD_REQUEST,
         }
     }
 

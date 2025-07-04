@@ -4,7 +4,7 @@ mod db;
 mod auth;
 mod handler;
 
-use actix_web::{web, App, HttpServer, middleware::Logger, Result};
+use actix_web::{web, App, HttpServer, middleware::Logger};
 use std::env;
 use log::info;
 
@@ -58,6 +58,7 @@ async fn main() -> std::io::Result<()> {
                     
                     // Authentication endpoints
                     .route("/login", web::post().to(login))
+                    .route("/register", web::post().to(register))
                     
                     // Utility endpoints
                     .route("/users", web::get().to(get_users))

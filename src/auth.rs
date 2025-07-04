@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 use hex;
-use crate::{models::*, error::*};
+use crate::models::*;
 
 const SALT: &str = "bugtrack2025";
 
@@ -31,12 +31,8 @@ impl AuthService {
         Self
     }
 
-    pub fn authenticate(&self, username: &str, password: &str, stored_hash: &str) -> bool {
+    pub fn authenticate(&self, _username: &str, password: &str, stored_hash: &str) -> bool {
         verify_password(password, stored_hash)
-    }
-
-    pub fn generate_token(&self) -> String {
-        generate_session_token()
     }
 
     pub fn hash_new_password(&self, password: &str) -> String {
@@ -69,14 +65,6 @@ impl Role {
         matches!(self, Role::Admin)
     }
 
-    pub fn can_assign_bugs(&self) -> bool {
-        matches!(self, Role::Admin | Role::Developer)
-    }
-
-    pub fn can_delete_bugs(&self) -> bool {
-        matches!(self, Role::Admin)
-    }
-
     pub fn can_update_bug_status(&self) -> bool {
         matches!(self, Role::Admin | Role::Developer | Role::Tester)
     }
@@ -93,8 +81,6 @@ pub struct SessionManager {
 
 #[derive(Clone)]
 pub struct UserSession {
-    pub user_id: i64,
-    pub username: String,
     pub role: String,
     pub created_at: std::time::SystemTime,
 }
@@ -109,8 +95,6 @@ impl SessionManager {
     pub fn create_session(&self, user: &User) -> String {
         let token = generate_session_token();
         let session = UserSession {
-            user_id: user.user_id,
-            username: user.username.clone(),
             role: user.role.clone(),
             created_at: std::time::SystemTime::now(),
         };
@@ -127,12 +111,6 @@ impl SessionManager {
             sessions.get(token).cloned()
         } else {
             None
-        }
-    }
-
-    pub fn remove_session(&self, token: &str) {
-        if let Ok(mut sessions) = self.sessions.lock() {
-            sessions.remove(token);
         }
     }
 

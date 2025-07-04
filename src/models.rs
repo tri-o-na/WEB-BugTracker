@@ -114,12 +114,4 @@ impl<T> ApiResponse<T> {
             message: None,
         }
     }
-
-    pub fn error(message: String) -> Self {
-        Self {
-            success: false,
-            data: None,
-            message: Some(message),
-        }
-    }
 }
