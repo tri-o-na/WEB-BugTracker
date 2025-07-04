@@ -303,14 +303,21 @@
                 </form>
 
                 <div class="footer-links">
-                    <a href="/bugs/assign">Bug Assignment</a>
-                    <a href="/api/users">View Users</a>
+                    <span style="color: #666; font-size: 14px;">Please login to access the bug tracking system</span>
                 </div>
             </div>
         </div>
     </div>
 
     <script>
+        // Clear any invalid tokens when login page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            // If we landed on login page, clear any existing token to avoid confusion
+            if (localStorage.getItem('authToken')) {
+                localStorage.removeItem('authToken');
+            }
+        });
+
         document.getElementById('login-form').addEventListener('submit', async function(e) {
             e.preventDefault();
             

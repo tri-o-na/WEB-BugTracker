@@ -104,6 +104,7 @@
             <a href="/bugs/assign">Bug Assignment</a>
             <a href="/api/bugs">View All Bugs (JSON)</a>
             <a href="/api/projects">View Projects (JSON)</a>
+            <a href="#" onclick="logout()" style="background-color: #dc3545; color: white;">Logout</a>
         </div>
         
         <h1>🐛 Bug Assignment System</h1>
@@ -170,5 +171,30 @@
             <small>Bug Tracker System - Group 7 Practical</small>
         </div>
     </div>
+    
+    <script>
+        async function logout() {
+            try {
+                const token = localStorage.getItem('authToken');
+                const response = await fetch('/api/logout', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': token ? `Bearer ${token}` : ''
+                    }
+                });
+                
+                // Clear localStorage token
+                localStorage.removeItem('authToken');
+                
+                // Redirect to login page
+                window.location.href = '/login';
+            } catch (error) {
+                console.error('Logout error:', error);
+                // Still redirect to login even if logout fails
+                localStorage.removeItem('authToken');
+                window.location.href = '/login';
+            }
+        }
+    </script>
 </body>
 </html> 

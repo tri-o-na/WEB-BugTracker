@@ -49,26 +49,50 @@ impl AppState {
     }
 }
 
-// Helper function to get session from request headers
+// Helper function to get session from request headers or cookies
 fn get_session_token(req: &HttpRequest) -> Option<String> {
-    req.headers()
-        .get("Authorization")
-        .and_then(|h| h.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(|s| s.to_string())
+    // First try Authorization header (for API calls)
+    if let Some(auth_header) = req.headers().get("Authorization") {
+        if let Ok(auth_str) = auth_header.to_str() {
+            if let Some(token) = auth_str.strip_prefix("Bearer ") {
+                return Some(token.to_string());
+            }
+        }
+    }
+    
+    // Then try cookie (for browser navigation)
+    if let Some(cookie_header) = req.headers().get("Cookie") {
+        if let Ok(cookie_str) = cookie_header.to_str() {
+            for cookie in cookie_str.split(';') {
+                let cookie = cookie.trim();
+                if let Some(token) = cookie.strip_prefix("auth_token=") {
+                    return Some(token.to_string());
+                }
+            }
+        }
+    }
+    
+    None
+}
+
+// Helper function to check if user is authenticated (for protected routes)
+fn check_authentication(state: &web::Data<AppState>, req: &HttpRequest) -> Result<UserSession, AppError> {
+    let token = get_session_token(req)
+        .ok_or_else(|| AppError::Authentication("Authentication required. Please login first.".to_string()))?;
+    
+    let session = state.session_manager.get_session(&token)
+        .ok_or_else(|| AppError::Authentication("Invalid session. Please login again.".to_string()))?;
+    
+    if !state.session_manager.is_valid_session(&token) {
+        return Err(AppError::Authentication("Session expired. Please login again.".to_string()));
+    }
+    
+    Ok(session)
 }
 
 // Helper function to check if user is admin
 fn check_admin_role(state: &web::Data<AppState>, req: &HttpRequest) -> Result<UserSession, AppError> {
-    let token = get_session_token(req)
-        .ok_or_else(|| AppError::Authentication("No authorization token provided".to_string()))?;
-    
-    let session = state.session_manager.get_session(&token)
-        .ok_or_else(|| AppError::Authentication("Invalid session token".to_string()))?;
-    
-    if !state.session_manager.is_valid_session(&token) {
-        return Err(AppError::Authentication("Session expired".to_string()));
-    }
+    let session = check_authentication(state, req)?;
     
     let role = Role::from(session.role.as_str());
     if !role.can_create_project() {
@@ -80,11 +104,15 @@ fn check_admin_role(state: &web::Data<AppState>, req: &HttpRequest) -> Result<Us
 
 // Bug endpoints
 
-// POST /bugs/new - Create a new bug report
+// POST /bugs/new - Create a new bug report (Protected)
 pub async fn create_bug(
     state: web::Data<AppState>,
     new_bug: web::Json<NewBug>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first
+    check_authentication(&state, &req)?;
+    
     // Validate input
     if new_bug.title.trim().is_empty() {
         return Err(AppError::Validation("Title cannot be empty".to_string()));
@@ -103,20 +131,28 @@ pub async fn create_bug(
     Ok(HttpResponse::Created().json(ApiResponse::success(bug)))
 }
 
-// GET /bugs - List all bugs with optional filtering
+// GET /bugs - List all bugs with optional filtering (Protected)
 pub async fn get_bugs(
     state: web::Data<AppState>,
     query: web::Query<BugQueryParams>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first
+    check_authentication(&state, &req)?;
+    
     let bugs = state.db.get_bugs(query.into_inner()).await?;
     Ok(HttpResponse::Ok().json(ApiResponse::success(bugs)))
 }
 
-// GET /bugs/:id - Get a specific bug by ID
+// GET /bugs/:id - Get a specific bug by ID (Protected)
 pub async fn get_bug_by_id(
     state: web::Data<AppState>,
     path: web::Path<String>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first
+    check_authentication(&state, &req)?;
+    
     let bug_id_str = path.into_inner();
     let bug_id = Uuid::parse_str(&bug_id_str)
         .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
@@ -125,7 +161,7 @@ pub async fn get_bug_by_id(
     Ok(HttpResponse::Ok().json(ApiResponse::success(bug)))
 }
 
-// PATCH /bugs/:id - Update a bug
+// PATCH /bugs/:id - Update a bug (Protected)
 pub async fn update_bug(
     state: web::Data<AppState>,
     path: web::Path<String>,
@@ -137,13 +173,10 @@ pub async fn update_bug(
         .map_err(|_| AppError::Validation("Invalid UUID format".to_string()))?;
     
     // Check if user has permission to update bugs
-    if let Some(token) = get_session_token(&req) {
-        if let Some(session) = state.session_manager.get_session(&token) {
-            let role = Role::from(session.role.as_str());
-            if !role.can_update_bug_status() {
-                return Err(AppError::Authorization("Insufficient permissions to update bugs".to_string()));
-            }
-        }
+    let session = check_authentication(&state, &req)?;
+    let role = Role::from(session.role.as_str());
+    if !role.can_update_bug_status() {
+        return Err(AppError::Authorization("Insufficient permissions to update bugs".to_string()));
     }
     
     let updated_bug = state.db.update_bug(&bug_id, update.into_inner()).await?;
@@ -172,10 +205,14 @@ pub async fn delete_bug(
 
 // Project endpoints
 
-// GET /projects - Get all projects
+// GET /projects - Get all projects (Protected)
 pub async fn get_projects(
     state: web::Data<AppState>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first
+    check_authentication(&state, &req)?;
+    
     let projects = state.projects.lock().unwrap().clone();
     Ok(HttpResponse::Ok().json(ApiResponse::success(projects)))
 }
@@ -216,11 +253,20 @@ pub async fn login(
     
     if state.auth_service.authenticate(&login_req.username, &login_req.password, &user.password_hash) {
         let token = state.session_manager.create_session(&user);
-        Ok(HttpResponse::Ok().json(LoginResponse {
-            status: "success".to_string(),
-            token: Some(token),
-            message: Some("Login successful".to_string()),
-        }))
+        
+        // Set secure HTTP cookie for browser navigation
+        let cookie = format!(
+            "auth_token={}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400", 
+            token
+        );
+        
+        Ok(HttpResponse::Ok()
+            .insert_header(("Set-Cookie", cookie))
+            .json(LoginResponse {
+                status: "success".to_string(),
+                token: Some(token),
+                message: Some("Login successful".to_string()),
+            }))
     } else {
         Ok(HttpResponse::Unauthorized().json(LoginResponse {
             status: "failure".to_string(),
@@ -291,16 +337,23 @@ pub async fn logout(
     // Remove the session
     let removed = state.session_manager.remove_session(&token);
     
+    // Clear the cookie
+    let clear_cookie = "auth_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
+    
     if removed {
-        Ok(HttpResponse::Ok().json(LogoutResponse {
-            status: "success".to_string(),
-            message: "Logged out successfully".to_string(),
-        }))
+        Ok(HttpResponse::Ok()
+            .insert_header(("Set-Cookie", clear_cookie))
+            .json(LogoutResponse {
+                status: "success".to_string(),
+                message: "Logged out successfully".to_string(),
+            }))
     } else {
-        Ok(HttpResponse::Ok().json(LogoutResponse {
-            status: "success".to_string(),
-            message: "Session already expired or invalid".to_string(),
-        }))
+        Ok(HttpResponse::Ok()
+            .insert_header(("Set-Cookie", clear_cookie))
+            .json(LogoutResponse {
+                status: "success".to_string(),
+                message: "Session already expired or invalid".to_string(),
+            }))
     }
 }
 
@@ -316,10 +369,18 @@ pub async fn show_login_page(
 
 // HTML endpoints for bug assignment
 
-// GET /bugs/assign - Show bug assignment form
+// GET /bugs/assign - Show bug assignment form (Protected)
 pub async fn show_bug_assign_form(
     state: web::Data<AppState>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
     let bugs = state.db.get_bugs(BugQueryParams {
         status: Some("open".to_string()),
         severity: None,
@@ -342,11 +403,19 @@ pub async fn show_bug_assign_form(
     Ok(HttpResponse::Ok().content_type("text/html").body(html))
 }
 
-// POST /bugs/assign - Process bug assignment
+// POST /bugs/assign - Process bug assignment (Protected)
 pub async fn assign_bug(
     state: web::Data<AppState>,
     form: web::Form<BugAssignmentForm>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first - redirect to login if not authenticated
+    if let Err(_) = check_authentication(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
     let updated_bug = state.db.assign_bug(&form.bug_id, form.developer_id).await?;
     
     let mut context = tera::Context::new();
@@ -362,10 +431,14 @@ pub async fn assign_bug(
 
 // Additional utility endpoints
 
-// GET /users - Get all users (for dropdowns, etc.)
+// GET /users - Get all users (Protected)
 pub async fn get_users(
     state: web::Data<AppState>,
+    req: HttpRequest,
 ) -> Result<HttpResponse, AppError> {
+    // Check authentication first
+    check_authentication(&state, &req)?;
+    
     let users = state.db.get_users().await?;
     // Don't return password hashes
     let safe_users: Vec<_> = users.into_iter().map(|u| serde_json::json!({
