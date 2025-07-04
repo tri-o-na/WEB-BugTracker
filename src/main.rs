@@ -82,5 +82,3 @@ async fn main() -> std::io::Result<()> {
     .run()
     .await
 }
-
-// Note: AppState will be shared via Arc<AppState> pattern in the actual implementation
