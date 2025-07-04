@@ -58,6 +58,8 @@ async fn main() -> std::io::Result<()> {
                     
                     // Authentication endpoints
                     .route("/login", web::post().to(login))
+                    .route("/logout", web::post().to(logout))
+                    .route("/register", web::post().to(register))
                     
                     // Utility endpoints
                     .route("/users", web::get().to(get_users))
@@ -65,13 +67,14 @@ async fn main() -> std::io::Result<()> {
             .service(
                 web::scope("")
                     // HTML endpoints
+                    .route("/login", web::get().to(show_login_page))
                     .route("/bugs/assign", web::get().to(show_bug_assign_form))
                     .route("/bugs/assign", web::post().to(assign_bug))
                     
                     // Root redirect
                     .route("/", web::get().to(|| async {
                         actix_web::HttpResponse::Found()
-                            .insert_header(("Location", "/bugs/assign"))
+                            .insert_header(("Location", "/login"))
                             .finish()
                     }))
             )

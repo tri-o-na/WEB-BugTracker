@@ -31,6 +31,7 @@ impl AppState {
         
         // Add built-in templates as fallback
         tera.add_raw_templates(vec![
+            ("login.html", include_str!("../templates/login.html")),
             ("bug_assign.html", include_str!("../templates/bug_assign.html")),
             ("bug_assigned.html", include_str!("../templates/bug_assigned.html")),
             ("error.html", include_str!("../templates/error.html")),
@@ -227,6 +228,90 @@ pub async fn login(
             message: Some("Invalid credentials".to_string()),
         }))
     }
+}
+
+// POST /register - Admin-only user registration
+pub async fn register(
+    state: web::Data<AppState>,
+    register_req: web::Json<RegisterRequest>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check admin role first - only admins can create users
+    check_admin_role(&state, &req)?;
+    
+    // Validate input
+    if register_req.username.trim().is_empty() {
+        return Err(AppError::Validation("Username cannot be empty".to_string()));
+    }
+    if register_req.username.len() < 3 {
+        return Err(AppError::Validation("Username must be at least 3 characters long".to_string()));
+    }
+    if register_req.password.len() < 6 {
+        return Err(AppError::Validation("Password must be at least 6 characters long".to_string()));
+    }
+    
+    // Check username format (alphanumeric + underscore/dot/dash)
+    if !register_req.username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-') {
+        return Err(AppError::Validation("Username can only contain letters, numbers, underscore, dot, or dash".to_string()));
+    }
+    
+    // Hash the password
+    let password_hash = state.auth_service.hash_new_password(&register_req.password);
+    
+    // Create the user
+    match state.db.create_user(&register_req, &password_hash).await {
+        Ok(user) => {
+            Ok(HttpResponse::Created().json(RegisterResponse {
+                status: "success".to_string(),
+                user_id: Some(user.user_id),
+                username: Some(user.username),
+                message: Some("User created successfully".to_string()),
+            }))
+        }
+        Err(e) => {
+            Ok(HttpResponse::BadRequest().json(RegisterResponse {
+                status: "failure".to_string(),
+                user_id: None,
+                username: None,
+                message: Some(e.to_string()),
+            }))
+        }
+    }
+}
+
+// POST /logout - User logout
+pub async fn logout(
+    state: web::Data<AppState>,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Get the session token from the request
+    let token = get_session_token(&req)
+        .ok_or_else(|| AppError::Authentication("No authorization token provided".to_string()))?;
+    
+    // Remove the session
+    let removed = state.session_manager.remove_session(&token);
+    
+    if removed {
+        Ok(HttpResponse::Ok().json(LogoutResponse {
+            status: "success".to_string(),
+            message: "Logged out successfully".to_string(),
+        }))
+    } else {
+        Ok(HttpResponse::Ok().json(LogoutResponse {
+            status: "success".to_string(),
+            message: "Session already expired or invalid".to_string(),
+        }))
+    }
+}
+
+// GET /login - Show login page
+pub async fn show_login_page(
+    state: web::Data<AppState>,
+) -> Result<HttpResponse, AppError> {
+    let html = state.tera.render("login.html", &tera::Context::new())
+        .map_err(|e| AppError::Internal(format!("Template error: {}", e)))?;
+    
+    Ok(HttpResponse::Ok().content_type("text/html").body(html))
 }
 
 // HTML endpoints for bug assignment
