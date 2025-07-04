@@ -259,22 +259,24 @@ impl Database {
             return Err(AppError::Validation("Invalid role. Must be one of: admin, developer, tester, user".to_string()));
         }
 
+        // Generate UUID for the new user
+        let user_id = Uuid::new_v4();
+        let user_id_str = user_id.to_string();
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         
-        let result = sqlx::query(
-            "INSERT INTO users (username, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING user_id"
+        sqlx::query(
+            "INSERT INTO users (user_id, username, password_hash, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5)"
         )
+        .bind(&user_id_str)
         .bind(&register_req.username)
         .bind(password_hash)
         .bind(role)
         .bind(&now)
-        .fetch_one(&self.pool)
+        .execute(&self.pool)
         .await?;
 
-        let user_id: String = result.get(0);
-        
         // Return the created user
-        self.get_user_by_id(&Uuid::parse_str(&user_id).unwrap()).await
+        self.get_user_by_id(&user_id).await
     }
 
     pub async fn get_user_by_username(&self, username: &str) -> AppResult<User> {
@@ -286,8 +288,12 @@ impl Database {
         .await?
         .ok_or_else(|| AppError::NotFound(format!("User {} not found", username)))?;
 
+        let user_id_str: String = user.get("user_id");
+        let user_id = Uuid::parse_str(&user_id_str)
+            .map_err(|e| AppError::Internal(format!("Invalid UUID in user_id: {}", e)))?;
+
         Ok(User {
-            user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+            user_id,
             username: user.get("username"),
             password_hash: user.get("password_hash"),
             role: user.get("role"),
@@ -304,8 +310,12 @@ impl Database {
         .await?
         .ok_or_else(|| AppError::NotFound(format!("User with id {} not found", user_id)))?;
 
+        let user_id_str: String = user.get("user_id");
+        let parsed_user_id = Uuid::parse_str(&user_id_str)
+            .map_err(|e| AppError::Internal(format!("Invalid UUID in user_id: {}", e)))?;
+
         Ok(User {
-            user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+            user_id: parsed_user_id,
             username: user.get("username"),
             password_hash: user.get("password_hash"),
             role: user.get("role"),
@@ -322,8 +332,12 @@ impl Database {
 
         let mut user_list = Vec::new();
         for user in users {
+            let user_id_str: String = user.get("user_id");
+            let user_id = Uuid::parse_str(&user_id_str)
+                .map_err(|e| AppError::Internal(format!("Invalid UUID in user_id: {}", e)))?;
+                
             user_list.push(User {
-                user_id: Uuid::parse_str(user.get::<String, _>("user_id").as_str()).unwrap(),
+                user_id,
                 username: user.get("username"),
                 password_hash: user.get("password_hash"),
                 role: user.get("role"),
@@ -357,21 +371,26 @@ impl Database {
     }
 
     pub async fn add_project_to_db(&self, project: &NewProject) -> AppResult<Project> {
-        let result = sqlx::query(
-            "INSERT INTO projects (name, description) VALUES (?1, ?2) RETURNING project_id"
+        // Generate UUID for the new project
+        let project_id = Uuid::new_v4();
+        let project_id_str = project_id.to_string();
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        
+        sqlx::query(
+            "INSERT INTO projects (project_id, name, description, created_at) VALUES (?1, ?2, ?3, ?4)"
         )
+        .bind(&project_id_str)
         .bind(&project.name)
         .bind(&project.description)
-        .fetch_one(&self.pool)
+        .bind(&now)
+        .execute(&self.pool)
         .await?;
-
-        let project_id: i64 = result.get(0);
         
         Ok(Project {
-            project_id: Uuid::parse_str(project_id.to_string().as_str()).unwrap(),
+            project_id,
             name: project.name.clone(),
             description: project.description.clone(),
-            created_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            created_at: now,
         })
     }
 }

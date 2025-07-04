@@ -4,7 +4,7 @@ mod db;
 mod auth;
 mod handler;
 
-use actix_web::{web, App, HttpServer, middleware::Logger, HttpResponse};
+use actix_web::{web, App, HttpServer, middleware::Logger};
 use std::env;
 use log::info;
 
@@ -75,6 +75,7 @@ async fn main() -> std::io::Result<()> {
                     .route("/projects", web::get().to(show_projects_page))
                     .route("/users", web::get().to(show_users_page))
                     .route("/register", web::get().to(show_register_page))
+                    .route("/register", web::post().to(register_form_handler))
                     .route("/bug/new", web::get().to(show_add_bug_page))
                     .route("/bugs/new", web::get().to(show_add_bug_page))
                     .route("/bugs/new", web::post().to(add_bug_form_handler))

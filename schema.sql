@@ -34,23 +34,23 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 -- Insert default admin user (password: admin123)
--- Password hash for "admin123" with salt "bugtrack2025"
-INSERT OR IGNORE INTO users (username, password_hash, role) 
-VALUES ('admin', 'c8b8c8e5b1c8c8c8d8e8f8f8g8h8i8j8k8l8m8n8o8p8', 'admin');
+-- Password hash for "admin123" with salt "bugtrack2025"  
+INSERT OR IGNORE INTO users (user_id, username, password_hash, role, created_at) 
+VALUES ('15c0e63a-ab9a-452c-92de-0987258f34ff', 'admin', 'fc6e4582a0162f9642bf852d3fa902014c8fe15e6fde8cd3377561ce513603ae', 'admin', '2025-07-04 15:00:00');
 
 -- Insert some sample developers
-INSERT OR IGNORE INTO users (username, password_hash, role) 
+INSERT OR IGNORE INTO users (user_id, username, password_hash, role, created_at) 
 VALUES 
-    ('dev1', 'sample_hash_1', 'developer'),
-    ('dev2', 'sample_hash_2', 'developer'),
-    ('tester1', 'sample_hash_3', 'tester');
+    ('3fc68b6f-25af-4c1f-b660-b37d44e78fe4', 'dev1', 'sample_hash_1', 'developer', '2025-07-04 15:00:00'),
+    ('4fc68b6f-25af-4c1f-b660-b37d44e78fe5', 'dev2', 'sample_hash_2', 'developer', '2025-07-04 15:00:00'),
+    ('5fc68b6f-25af-4c1f-b660-b37d44e78fe6', 'tester1', 'sample_hash_3', 'tester', '2025-07-04 15:00:00');
 
--- Insert sample projects
-INSERT OR IGNORE INTO projects (name, description) 
+-- Insert sample projects with proper UUIDs
+INSERT OR IGNORE INTO projects (project_id, name, description, created_at) 
 VALUES 
-    ('Web Application', 'Main web application project'),
-    ('Mobile App', 'Mobile application development'),
-    ('API Service', 'Backend API service');
+    ('550e8400-e29b-41d4-a716-446655440001', 'Web Application', 'Main web application project', '2025-07-04 15:00:00'),
+    ('550e8400-e29b-41d4-a716-446655440002', 'Mobile App', 'Mobile application development', '2025-07-04 15:00:00'),
+    ('550e8400-e29b-41d4-a716-446655440003', 'API Service', 'Backend API service', '2025-07-04 15:00:00');
 
 -- Create indexes for better performance
 CREATE INDEX IF NOT EXISTS idx_bugs_status ON bugs(status);

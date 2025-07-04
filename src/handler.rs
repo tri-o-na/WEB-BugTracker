@@ -25,7 +25,7 @@ impl AppState {
         let auth_service = AuthService::new();
         let session_manager = SessionManager::new();
         
-        // Load projects from database into memory
+        // Load projects from database into memory (ignore errors, use empty list as fallback)
         let projects_from_db = db.get_projects_from_db().await.unwrap_or_default();
         let projects = Arc::new(Mutex::new(projects_from_db));
         
@@ -304,7 +304,8 @@ pub async fn get_projects(
     // Check authentication first
     check_authentication(&state, &req)?;
     
-    let projects = state.projects.lock().unwrap().clone();
+    // Get projects from database (primary source of truth)
+    let projects = state.db.get_projects_from_db().await?;
     Ok(HttpResponse::Ok().json(ApiResponse::success(projects)))
 }
 
@@ -325,7 +326,7 @@ pub async fn create_project(
     // Add to database
     let project = state.db.add_project_to_db(&new_project).await?;
     
-    // Add to in-memory state
+    // Add to in-memory state (best effort, don't fail if mutex is poisoned)
     if let Ok(mut projects) = state.projects.lock() {
         projects.push(project.clone());
     }
@@ -367,7 +368,7 @@ pub async fn login(
     }
 }
 
-// POST /register - Admin-only user registration
+// POST /api/register - Admin-only user registration (JSON API)
 pub async fn register(
     state: web::Data<AppState>,
     register_req: web::Json<RegisterRequest>,
@@ -412,6 +413,90 @@ pub async fn register(
                 username: None,
                 message: Some(e.to_string()),
             }))
+        }
+    }
+}
+
+// POST /register - Handle registration form submission (HTML form)
+pub async fn register_form_handler(
+    state: web::Data<AppState>,
+    mut payload: web::Payload,
+    req: HttpRequest,
+) -> Result<HttpResponse, AppError> {
+    // Check admin role first - only admins can create users
+    if let Err(_) = check_admin_role(&state, &req) {
+        return Ok(HttpResponse::Found()
+            .insert_header(("Location", "/login"))
+            .finish());
+    }
+    
+    // Read raw form data
+    use futures::StreamExt;
+    let mut body = web::BytesMut::new();
+    while let Some(chunk) = payload.next().await {
+        let chunk = chunk.map_err(|e| AppError::Internal(format!("Failed to read request body: {}", e)))?;
+        body.extend_from_slice(&chunk);
+    }
+    
+    let body_str = String::from_utf8(body.to_vec())
+        .map_err(|e| AppError::Internal(format!("Invalid UTF-8 in request body: {}", e)))?;
+    
+    // Parse form data manually
+    let mut form_data = HashMap::new();
+    for pair in body_str.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            let key = urlencoding::decode(key).unwrap_or_default();
+            let value = urlencoding::decode(value).unwrap_or_default();
+            form_data.insert(key.to_string(), value.to_string());
+        }
+    }
+    
+    // Extract required fields
+    let username = form_data.get("username")
+        .ok_or_else(|| AppError::Validation("Username is required".to_string()))?
+        .clone();
+    let password = form_data.get("password")
+        .ok_or_else(|| AppError::Validation("Password is required".to_string()))?
+        .clone();
+    let role = form_data.get("role").cloned().unwrap_or_else(|| "user".to_string());
+    
+    // Create RegisterRequest struct
+    let register_req = RegisterRequest {
+        username: username.trim().to_string(),
+        password: password.trim().to_string(),
+        role: Some(role.trim().to_string()),
+    };
+    
+    // Validate input
+    if register_req.username.trim().is_empty() {
+        return Err(AppError::Validation("Username cannot be empty".to_string()));
+    }
+    if register_req.username.len() < 3 {
+        return Err(AppError::Validation("Username must be at least 3 characters long".to_string()));
+    }
+    if register_req.password.len() < 6 {
+        return Err(AppError::Validation("Password must be at least 6 characters long".to_string()));
+    }
+    
+    // Check username format (alphanumeric + underscore/dot/dash)
+    if !register_req.username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-') {
+        return Err(AppError::Validation("Username can only contain letters, numbers, underscore, dot, or dash".to_string()));
+    }
+    
+    // Hash the password
+    let password_hash = state.auth_service.hash_new_password(&register_req.password);
+    
+    // Create the user
+    match state.db.create_user(&register_req, &password_hash).await {
+        Ok(_user) => {
+            // Redirect to users page on success
+            Ok(HttpResponse::Found()
+                .insert_header(("Location", "/users"))
+                .finish())
+        }
+        Err(e) => {
+            // Return error response
+            Err(AppError::Validation(e.to_string()))
         }
     }
 }

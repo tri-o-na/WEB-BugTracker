@@ -121,13 +121,12 @@
                 role: formData.get('role')
             };
             try {
-                const token = localStorage.getItem('authToken');
-                const response = await fetch('/register', {
+                const response = await fetch('/api/register', {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': token ? `Bearer ${token}` : ''
+                        'Content-Type': 'application/json'
                     },
+                    credentials: 'include',  // Include cookies
                     body: JSON.stringify(data)
                 });
                 const result = await response.json();

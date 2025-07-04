@@ -1,0 +1,3 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running `target/debug/g7_practical`
+Error: Os { code: 48, kind: AddrInUse, message: "Address already in use" }
